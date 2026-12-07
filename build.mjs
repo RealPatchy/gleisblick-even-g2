@@ -8,7 +8,7 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 const sttUrl = process.env.STT_URL || 'https://benchmate-stt.sven-gobeli.workers.dev/stt';
 
 if (process.argv.includes('--test')) {
-  for (const m of ['time', 'transit', 'commute', 'voice', 'i18n', 'audio']) {
+  for (const m of ['time', 'transit', 'commute', 'ride', 'voice', 'i18n', 'audio']) {
     await build({ entryPoints: [`src/${m}.ts`], bundle: true, format: 'esm', platform: 'node', outfile: `build-test/${m}.js`, logLevel: 'warning' });
   }
 } else {

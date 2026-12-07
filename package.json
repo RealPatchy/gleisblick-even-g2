@@ -1,6 +1,6 @@
 {
   "name": "gleisblick",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Swiss commute assistant for the Even Realities G2: when to leave, which platform, live delays, by voice",
   "scripts": {
     "build": "node build.mjs",
