@@ -126,8 +126,16 @@ export function card(inp: CardInput, s: Strings): { title: string; body: string 
   lines.push(connLine(c, s));
   const tr = c.transfers === 0 ? s.direct : s.transfers(c.transfers);
   lines.push(`${s.arrival} ${hhmm(c.arrReal)}  -  ${c.durationMin} ${s.min}  -  ${tr}`);
-  if (c.cap2) lines.push(`${s.cap} 2. Kl: ${s.capLevels[c.cap2] ?? '?'}${c.cap1 ? `   1. Kl: ${s.capLevels[c.cap1] ?? '?'}` : ''}`);
-  const next = inp.conns.slice(inp.index + 1, inp.index + 3).map((n) => `${hhmm(n.dep)} ${firstLine(n)}${n.delayMin ? ` +${n.delayMin}` : ''}`);
+  if (c.cap2) lines.push(`${s.cap} ${s.cls2}: ${s.capLevels[c.cap2] ?? '?'}${c.cap1 ? `   ${s.cls1}: ${s.capLevels[c.cap1] ?? '?'}` : ''}`);
+  // Same train with a different change further on is not a real alternative: skip it.
+  const seen = new Set([`${c.dep}|${firstLine(c)}`]);
+  const later = inp.conns.slice(inp.index + 1).filter((n) => {
+    const k = `${n.dep}|${firstLine(n)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const next = later.slice(0, 2).map((n) => `${hhmm(n.dep)} ${firstLine(n)}${n.delayMin ? ` +${n.delayMin}` : ''}`);
   if (next.length) lines.push(`${s.then}: ${next.join('  -  ')}`);
   const leaveMin = minutesUntil(leaveAt(c, r.walkMin), inp.now);
   if (r.items.length && leaveMin <= 10 && inp.index === 0) lines.push(`${s.bring}: ${r.items.join(', ')}`);
@@ -150,4 +158,21 @@ export function details(c: Connection, s: Strings): string {
     out.push(`${hhmm(l.arrReal)}  ${l.to}${l.arrPlatform ? `  ${s.platform} ${l.arrPlatform}` : ''}`);
   }
   return out.join('\n');
+}
+
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * You're standing at `station` (from the phone's location): pick the routine that starts there.
+ * Today's scheduled routine wins; otherwise any routine leaving from that station.
+ */
+export function routineForStation(routines: Routine[], station: string, now: number): Routine | null {
+  const n = norm(station);
+  if (!n) return null;
+  const here = routines.filter((r) => r.from && norm(r.from) === n);
+  if (!here.length) return null;
+  const z = zurich(now);
+  return here.find((r) => r.days.includes(z.dow) && inWindow(r, z.minutes))
+    ?? here.find((r) => r.days.includes(z.dow))
+    ?? here[0];
 }

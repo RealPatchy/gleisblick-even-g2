@@ -6,13 +6,14 @@ import {
   waitForEvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
 import {
-  activeRoutine, card, catchable, connKey, details, diffAlert, makeDefaultRoutines, Routine, WEEKDAYS,
+  activeRoutine, card, catchable, connKey, details, diffAlert, leaveAt, makeDefaultRoutines, Routine, routineForStation, WEEKDAYS,
 } from './commute';
+import { altQuery, rideState, rideView } from './ride';
 import { Connection, connections, nearbyStations, OfflineError, searchStations, Station, stationboard } from './transit';
 import { detectLang, Lang, STRINGS, Strings } from './i18n';
 import { Command, parseCommand } from './voice';
 import { newVad, vadDone, vadStep } from './audio';
-import { hhmm } from './time';
+import { hhmm, now as clock, setClockOffset } from './time';
 
 declare const __STT_URL__: string;
 
@@ -180,7 +181,7 @@ function tripCard(trip: Trip): TextScreen {
   const s: TextScreen = { kind: 'text', title: '', body: '' };
 
   const compose = () => {
-    const now = Date.now();
+    const now = clock();
     const list = catchable(raw, trip.walkMin, now);
     if (index >= list.length) index = Math.max(0, list.length - 1);
     if (alert && now > alertUntil) alert = null;
@@ -198,8 +199,8 @@ function tripCard(trip: Trip): TextScreen {
     if (loading) return;
     loading = true;
     try {
-      const r = await connections(trip.from, trip.to, { time: Date.now() + (trip.walkMin - 2) * 60000, limit: 6 });
-      const now = Date.now();
+      const r = await connections(trip.from, trip.to, { time: clock() + (trip.walkMin - 2) * 60000, limit: 6 });
+      const now = clock();
       const before = catchable(raw, trip.walkMin, now)[0] ?? null;
       const a = diffAlert(focused ?? before, r.data, S());
       if (a) { alert = a; alertUntil = now + 120_000; buzz(); }
@@ -211,7 +212,7 @@ function tripCard(trip: Trip): TextScreen {
       log('refresh', e);
       failed = true;
       if (raw.length) offlineSince = offlineSince ?? fetchedAt;
-      fetchedAt = Date.now() - REFRESH_MS + 10_000; // retry in ~10 s
+      fetchedAt = clock() - REFRESH_MS + 10_000; // retry in ~10 s
       if (!(e instanceof OfflineError)) log('unexpected', e);
     } finally {
       loading = false;
@@ -224,16 +225,29 @@ function tripCard(trip: Trip): TextScreen {
 
   s.onShow = () => {
     current = { trip, conn: focused };
-    if (Date.now() - fetchedAt > REFRESH_MS) void refresh();
+    if (clock() - fetchedAt > REFRESH_MS) void refresh();
   };
+  // Auto on-board mode: the train you were told to leave for has now departed.
+  let armed: Connection | null = null;
+  let rodeKey = '';
   s.tick = () => {
-    const before = catchable(raw, trip.walkMin, Date.now()).length;
-    if (Date.now() - fetchedAt > REFRESH_MS || before < 2) { void refresh(); return; }
+    const now = clock();
+    const first = catchable(raw, trip.walkMin, now)[0];
+    if (first && index === 0 && leaveAt(first, trip.walkMin) <= now) armed = first;
+    if (armed && now > armed.depReal + 60000 && now < armed.arrReal && connKey(armed) !== rodeKey && trip.scheduled && stack[stack.length - 1] === s) {
+      rodeKey = connKey(armed);
+      const c = armed;
+      armed = null;
+      push(rideCard(c, trip));
+      return;
+    }
+    const before = catchable(raw, trip.walkMin, clock()).length;
+    if (clock() - fetchedAt > REFRESH_MS || before < 2) { void refresh(); return; }
     compose();
     void updateText(s);
   };
   s.input = (inp) => {
-    const list = catchable(raw, trip.walkMin, Date.now());
+    const list = catchable(raw, trip.walkMin, clock());
     if (inp === 'down' && index < list.length - 1) index++;
     else if (inp === 'up' && index > 0) index--;
     else if (inp === 'click') { menu(trip, list[index] ?? null); return true; }
@@ -250,6 +264,55 @@ function tripCard(trip: Trip): TextScreen {
 
 let current: { trip: Trip; conn: Connection | null } | null = null;
 
+// ---------------------------------------------------------------------------
+// On-board card
+// ---------------------------------------------------------------------------
+
+function rideCard(start: Connection, trip: Trip): TextScreen {
+  let conn = start;
+  let alt: Connection | null = null;
+  let fetchedAt = clock();
+  let arrivedAt = 0;
+  const s: TextScreen = { kind: 'text', title: '', body: '' };
+  const compose = () => {
+    Object.assign(s, rideView(conn, clock(), S(), alt));
+  };
+  const refresh = async () => {
+    fetchedAt = clock();
+    try {
+      // Same connection again, for fresh delays and platforms.
+      const r = await connections(conn.from, conn.to, { time: conn.dep - 60000, limit: 3 });
+      const same = r.data.find((c) => connKey(c) === connKey(conn));
+      if (same) conn = same;
+      const q = altQuery(conn, clock());
+      if (q) {
+        const a = await connections(q.from, conn.to, { time: q.time, limit: 2 });
+        alt = a.data.find((c) => !c.cancelled) ?? null;
+      } else alt = null;
+    } catch (e) { log('ride refresh', e); }
+    compose();
+    void updateText(s);
+  };
+  s.onShow = () => { compose(); };
+  s.tick = () => {
+    const now = clock();
+    if (rideState(conn, now).phase === 'arrived') {
+      arrivedAt = arrivedAt || now;
+      if (now - arrivedAt > 5 * 60000 && stack[stack.length - 1] === s) { back(); return; }
+    }
+    if (now - fetchedAt > 60_000) { void refresh(); return; }
+    compose();
+    void updateText(s);
+  };
+  s.input = (inp) => {
+    if (inp === 'click') { push({ kind: 'text', title: `${S().detailsTitle}  ${trip.from} > ${trip.to}`, body: details(conn, S()) }); return true; }
+    return false;
+  };
+  compose();
+  void refresh();
+  return s;
+}
+
 function buzz() {
   // The G2 has no vibration motor; the alert line + title flash is the signal.
   void flash(`! ${S().appTitle}`, 1500);
@@ -258,6 +321,7 @@ function buzz() {
 function menu(trip: Trip, conn: Connection | null) {
   const s = S();
   const entries: [string, () => void][] = [];
+  if (conn) entries.push([s.rideStart, () => push(rideCard(conn, trip))]);
   if (conn) entries.push([s.menu.details, () => push({ kind: 'text', title: `${s.detailsTitle}  ${hhmm(conn.dep)} ${trip.from} > ${trip.to}`, body: details(conn, s) })]);
   entries.push([s.menu.reverse, () => push(tripCard(reverseTrip(trip)))]);
   if (settings.routines.length > 1) entries.push([s.menu.routines, routineList]);
@@ -358,8 +422,30 @@ async function boardHere() {
 // Start screen
 // ---------------------------------------------------------------------------
 
+/** Station you're at, refreshed every few minutes when location is allowed. */
+let hereStation: { name: string; at: number } | null = null;
+let locationWorks = true;
+
+async function updateHere() {
+  if (!locationWorks || !bridge) return;
+  const st = await locate(5000);
+  if (!st) { if (!hereStation) locationWorks = false; return; }
+  // Only count it as "at the station" when it's close.
+  hereStation = (st.distance ?? 9e9) <= 400 ? { name: st.name, at: clock() } : null;
+}
+
+function pickRoutine(): { routine: Routine; scheduled: boolean; byLocation: boolean } | null {
+  const now = clock();
+  if (hereStation && now - hereStation.at < 15 * 60000) {
+    const r = routineForStation(settings.routines, hereStation.name, now);
+    if (r) return { routine: r, scheduled: true, byLocation: true };
+  }
+  const a = activeRoutine(settings.routines, now);
+  return a ? { ...a, byLocation: false } : null;
+}
+
 function startScreen(): Screen {
-  const a = activeRoutine(settings.routines, Date.now());
+  const a = pickRoutine();
   if (!a) {
     const s = S();
     return {
@@ -367,15 +453,15 @@ function startScreen(): Screen {
       input: (i) => { if (i === 'click') void boardHere(); return i === 'click'; },
     };
   }
-  return tripCard({ ...a.routine, scheduled: a.scheduled });
+  const label = a.byLocation ? `${a.routine.label} (${S().byLocation})` : a.routine.label;
+  return tripCard({ ...a.routine, label, scheduled: a.scheduled });
 }
 
 /** Re-evaluate the routine (e.g. lunch time switches "to work" -> "home"). */
 function maybeSwitchRoutine() {
   if (stack.length !== 1 || recording) return;
-  const a = activeRoutine(settings.routines, Date.now());
-  const top = stack[0];
-  if (!a || !current || stack[0] !== top) return;
+  const a = pickRoutine();
+  if (!a || !current) return;
   if (current.trip.id !== a.routine.id || current.trip.scheduled !== a.scheduled) {
     stack[0] = startScreen();
     void render();
@@ -413,7 +499,7 @@ function handleEvent(ev: any) {
   const inp = toInput(src.eventType);
   if (!inp) return;
 
-  const now = Date.now();
+  const now = clock();
   if (now - lastInputAt < 120) return;
   lastInputAt = now;
 
@@ -568,7 +654,7 @@ async function resolveStation(name: string): Promise<string | null> {
 async function origin(): Promise<string | null> {
   const here = await locate(2500);
   if (here) return here.name;
-  const a = activeRoutine(settings.routines, Date.now());
+  const a = activeRoutine(settings.routines, clock());
   return a?.routine.from ?? (settings.home || null);
 }
 
@@ -784,7 +870,7 @@ function wirePhoneUi() {
   $('quick')?.addEventListener('click', () => void quickSetup());
   $('add')?.addEventListener('click', () => {
     settings.routines.push({
-      id: `r${Date.now().toString(36)}`, label: settings.lang === 'de' ? 'Neue Routine' : 'New routine',
+      id: `r${clock().toString(36)}`, label: settings.lang === 'de' ? 'Neue Routine' : 'New routine',
       from: settings.home, to: settings.work, days: [...WEEKDAYS], start: '07:00', end: '09:00', walkMin: settings.homeWalk, items: [],
     });
     renderRoutines();
@@ -819,6 +905,22 @@ async function main() {
   if (bridge) bridge.onEvenHubEvent(handleEvent);
   stack.push(startScreen());
   await render();
+  // Demo for screenshots/videos: ?demo=ride&from=Wettingen&to=Bern&min=12
+  const q = new URLSearchParams(location.search);
+  if (q.get('demo') === 'ride' && q.get('from') && q.get('to')) {
+    try {
+      const r = await connections(q.get('from')!, q.get('to')!, { limit: 4 });
+      const c = r.data.find((x) => x.transfers > 0) ?? r.data[0];
+      if (c) {
+        setClockOffset(c.depReal + Number(q.get('min') || 10) * 60000 - Date.now());
+        push(rideCard(c, { id: 'demo', label: 'Demo', from: c.from, to: c.to, days: [], start: '00:00', end: '24:00', walkMin: 0, items: [], scheduled: true }));
+      }
+    } catch (e) { log('demo', e); }
+  } else {
+    // Location (optional): which station am I at? Runs in the background.
+    void updateHere().then(maybeSwitchRoutine);
+    setInterval(() => void updateHere().then(maybeSwitchRoutine), 3 * 60_000);
+  }
   setInterval(() => {
     const top = stack[stack.length - 1];
     if (top?.kind === 'text' && top.tick && !recording && !titleBusy) top.tick();

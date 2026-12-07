@@ -49,3 +49,9 @@ export function parseHm(s: string): number | null {
 export function minutesUntil(t: number, now: number): number {
   return Math.floor((t - now) / 60000);
 }
+
+// App clock. Normally real time; the demo mode (?demo=ride) shifts it so the
+// on-board view can be shown in the simulator without sitting on a train.
+let offsetMs = 0;
+export const now = () => Date.now() + offsetMs;
+export function setClockOffset(ms: number) { offsetMs = ms; }
