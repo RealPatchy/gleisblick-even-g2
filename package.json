@@ -1,0 +1,25 @@
+{
+  "name": "gleisblick",
+  "version": "1.0.0",
+  "description": "Swiss commute assistant for the Even Realities G2: when to leave, which platform, live delays, by voice",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc",
+    "test": "node build.mjs --test && node --test test/*.test.mjs",
+    "dev": "npm run build && npx serve dist -l 5173",
+    "sim": "evenhub-simulator http://localhost:5173/index.html",
+    "pack": "npm run build && evenhub pack app.json ./dist -o GleisBlick.ehpk"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "^0.0.16"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "^0.3.1",
+    "@evenrealities/evenhub-simulator": "^0.9.5",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "private": true,
+  "type": "module"
+}

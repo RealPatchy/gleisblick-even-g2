@@ -1,0 +1,25 @@
+{
+  "package_id": "ch.patchy.gleisblick",
+  "edition": "202601",
+  "name": "GleisBlick",
+  "version": "1.0.0",
+  "min_app_version": "2.2.10",
+  "min_sdk_version": "0.0.16",
+  "entrypoint": "index.html",
+  "permissions": [
+    {
+      "name": "network",
+      "desc": "Loads live Swiss timetable data (transport.opendata.ch) and, for voice commands, sends the short voice clip to the speech-to-text service. Nothing is stored.",
+      "whitelist": ["https://transport.opendata.ch", "https://benchmate-stt.sven-gobeli.workers.dev"]
+    },
+    {
+      "name": "g2-microphone",
+      "desc": "Voice commands: hold the touchpad or ring and say e.g. \"next train to Bern\" or \"home\"."
+    },
+    {
+      "name": "location",
+      "desc": "Optional: finds the nearest stop for \"departures here\" and as the start of voice trips. Used only on your phone, never stored."
+    }
+  ],
+  "supported_languages": ["de", "en"]
+}

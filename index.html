@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GleisBlick</title>
+  <style>
+    :root { --bg:#0d0f12; --card:#161a1f; --line:#2a3038; --txt:#eef1f4; --dim:#8d96a0; --acc:#ff3b30; --ok:#4cd964; --glass:#7dffa0; }
+    * { box-sizing: border-box; }
+    body { margin:0; padding:20px 16px 48px; background:var(--bg); color:var(--txt);
+           font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    header { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+    .logo { width:42px; height:42px; border-radius:11px; background:var(--acc); display:grid; place-items:center; }
+    .logo svg { width:26px; height:26px; }
+    h1 { font-size:22px; margin:0; flex:1; }
+    #status { color:var(--dim); font-size:13px; margin:0 0 16px; }
+    section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+    h2 { font-size:15px; margin:0 0 8px; }
+    p { margin:0 0 8px; color:var(--dim); }
+    #mirror { margin:0; padding:12px; border-radius:10px; background:#000; color:var(--glass);
+              font:13px/1.4 ui-monospace, Menlo, monospace; white-space:pre-wrap; min-height:130px; }
+    input, select { background:#000; color:var(--txt); border:1px solid var(--line); border-radius:9px; padding:9px 10px; font:15px inherit; min-width:0; }
+    input[type=time] { width:96px; }
+    .num { width:58px; }
+    .grow { flex:1; }
+    .row { display:flex; gap:8px; align-items:center; margin-top:8px; }
+    .grid { display:grid; grid-template-columns: 1fr 74px; gap:8px; align-items:end; }
+    .grid label { display:block; font-size:12px; color:var(--dim); margin:6px 0 3px; }
+    .grid input { width:100%; }
+    button { border:0; border-radius:10px; padding:10px 16px; font-weight:600; font-size:14px; background:var(--line); color:var(--txt); }
+    .primary { background:var(--acc); color:#fff; }
+    .del { padding:8px 11px; }
+    .routine { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
+    .days { flex-wrap:wrap; gap:4px; }
+    .day { font-size:12px; color:var(--dim); display:flex; align-items:center; gap:2px; padding:4px 6px; border:1px solid var(--line); border-radius:8px; }
+    .day input { margin:0; }
+    #saved, #setup-msg { color:var(--ok); font-size:13px; }
+    ul { margin:0; padding-left:18px; color:var(--dim); }
+    small { color:var(--dim); }
+    a { color:var(--dim); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/></svg></div>
+    <h1>GleisBlick</h1>
+    <select id="lang" aria-label="Language"><option value="de">DE</option><option value="en">EN</option></select>
+  </header>
+  <p id="status">…</p>
+
+  <section>
+    <h2 data-de="Auf deiner Brille" data-en="On your glasses">Auf deiner Brille</h2>
+    <pre id="mirror"></pre>
+  </section>
+
+  <section>
+    <h2 data-de="1. Dein Arbeitsweg" data-en="1. Your commute">1. Dein Arbeitsweg</h2>
+    <p data-de="Gehzeit = Minuten von der Haustür bis aufs Gleis. GleisBlick sagt dir dann, wann du los musst."
+       data-en="Walk = minutes from your door to the platform. GleisBlick then tells you when to leave.">…</p>
+    <div class="grid">
+      <div><label data-de="Zuhause (Station)" data-en="Home (station)">Zuhause</label><input id="home" list="stations" data-ph-de="z.B. Wettingen" data-ph-en="e.g. Wettingen" autocomplete="off"></div>
+      <div><label data-de="Gehzeit" data-en="Walk">Gehzeit</label><input id="homeWalk" type="number" min="0" max="60" value="5"></div>
+      <div><label data-de="Arbeit / Schule (Station)" data-en="Work / school (station)">Arbeit</label><input id="work" list="stations" data-ph-de="z.B. Baden" data-ph-en="e.g. Baden" autocomplete="off"></div>
+      <div><label data-de="Gehzeit" data-en="Walk">Gehzeit</label><input id="workWalk" type="number" min="0" max="60" value="5"></div>
+    </div>
+    <div class="grid">
+      <div><label data-de="Name der Morgen-Routine" data-en="Name of the morning routine">Name</label><input id="workLabel" data-ph-de="Zur Arbeit" data-ph-en="To work"></div><div></div>
+    </div>
+    <div class="row"><input id="items" class="grow" data-ph-de="Mitnehmen: Abo, Schlüssel, Laptop" data-ph-en="Bring: pass, keys, laptop"></div>
+    <div class="row"><button id="quick" class="primary" data-de="Speichern" data-en="Save">Speichern</button><span id="setup-msg"></span></div>
+    <datalist id="stations"></datalist>
+  </section>
+
+  <section>
+    <h2 data-de="2. Routinen (Wochenplan)" data-en="2. Routines (weekly plan)">2. Routinen</h2>
+    <p data-de="Morgens zeigt die Brille automatisch den Weg zur Arbeit, ab Mittag den Heimweg. Passe Tage und Zeiten an, z.B. Montag Schule, Dienstag bis Freitag Arbeit."
+       data-en="In the morning the glasses show the way to work, from noon the way home. Adjust days and times, e.g. school on Monday, work Tuesday to Friday.">…</p>
+    <div id="routines"></div>
+    <div class="row"><button id="add" data-de="+ Routine" data-en="+ Routine">+ Routine</button><span id="saved"></span></div>
+  </section>
+
+  <section>
+    <h2 data-de="Sprache &amp; Test" data-en="Voice &amp; test">Sprache</h2>
+    <p data-de='Touchpad oder R1-Ring halten, sprechen, loslassen: <b>„Nächster Zug nach Bern"</b>, <b>„Nach Hause"</b>, <b>„Abfahrten hier"</b>, <b>„Gegenrichtung"</b>. Oder hier eintippen.'
+       data-en='Hold the touchpad or R1 ring, speak, release: <b>"Next train to Bern"</b>, <b>"Home"</b>, <b>"Departures here"</b>, <b>"Opposite direction"</b>. Or type it here.'>…</p>
+    <div class="row"><input id="cmd" class="grow" data-ph-de="z.B. Zug nach Luzern" data-ph-en="e.g. train to Lucerne" autocomplete="off"><button id="go" class="primary" data-de="Zeigen" data-en="Show">Zeigen</button></div>
+    <p id="voice-status" style="margin:8px 0 0"></p>
+    <p id="heard" style="margin:2px 0 0;color:var(--glass)"></p>
+    <p id="mic-diag" style="margin:2px 0 0;font-size:12px"></p>
+  </section>
+
+  <section>
+    <h2 data-de="Bedienung" data-en="Controls">Bedienung</h2>
+    <ul data-de="<li>Wischen: nächste / vorherige Verbindung</li><li>Tippen: Menü (Details, Gegenrichtung, Abfahrten hier)</li><li>Doppeltippen: zurück</li><li>Halten: Spracheingabe (kurz drücken = freihändig, stoppt bei Pause)</li><li>Bei Verspätung, Gleiswechsel oder Ausfall erscheint ein Hinweis mit !</li>"
+        data-en="<li>Swipe: next / previous connection</li><li>Tap: menu (details, opposite direction, departures here)</li><li>Double-tap: back</li><li>Hold: voice (short press = hands-free, stops when you pause)</li><li>Delays, platform changes and cancellations show up with a !</li>">…</ul>
+  </section>
+
+  <small data-de="Fahrplandaten: opentransportdata.swiss (via transport.opendata.ch). Deine Einstellungen bleiben auf dem Handy. Sprachaufnahmen werden nur zur Erkennung gesendet und nicht gespeichert."
+         data-en="Timetable data: opentransportdata.swiss (via transport.opendata.ch). Your settings stay on your phone. Voice clips are only sent for recognition and never stored.">…</small>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
