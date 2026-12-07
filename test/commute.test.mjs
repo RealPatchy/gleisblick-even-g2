@@ -109,3 +109,14 @@ test('buses show their line and stop letter', async () => {
   assert.match(line, /Bus \d+/);
   if (bus.platform) assert.match(line, /Kante \w+/);
 });
+
+test('"then" skips the same train listed twice and English occupancy labels', () => {
+  const base = conns[0];
+  const dup = { ...base, transfers: 1 };
+  const later = conns[1];
+  const r = { ...routines[0], walkMin: 0 };
+  const { body } = card({ routine: r, scheduled: true, conns: [base, dup, later], index: 0, now: base.dep - 600000, offlineSince: null, alert: null }, en);
+  const thenLine = body.split('\n').find((l) => l.startsWith('then:'));
+  assert.ok(!thenLine.includes(`IR 36  -`) || thenLine.split('IR 36').length === 2, thenLine);
+  assert.match(body, /Occupancy 2nd: low/);
+});
